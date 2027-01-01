@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.0.5](https://github.com/alexraskin/ByteBar/compare/v0.0.4...v0.0.5) - 2027-01-01
+
+- Break down usage by connection and add a Settings menu by @alexraskin in https://github.com/alexraskin/ByteBar/pull/8
+
 ## [v0.0.4](https://github.com/alexraskin/ByteBar/compare/v0.0.3...v0.0.4) - 2027-01-01
 
 - Redraw app icon as vector by @alexraskin in https://github.com/alexraskin/ByteBar/pull/6
