@@ -68,6 +68,11 @@ jobs:
             depends_on macos: :sonoma
 
             app "ByteBar.app"
+
+            uninstall quit:       "com.alexraskin.bytebar",
+                      on_upgrade: :quit
+
+            zap trash: "~/Library/Containers/com.alexraskin.bytebar"
           end
           EOF
           ruby -c Casks/bytebar.rb

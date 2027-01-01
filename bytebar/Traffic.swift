@@ -52,11 +52,14 @@ struct Usage: Codable {
 
     mutating func record(_ change: Traffic, expensive: Bool, now: Date) {
         let calendar = Calendar.current
-        if !calendar.isDate(date, equalTo: now, toGranularity: .month) {
-            month = Traffic()
-            metered = Traffic()
+        // A clock corrected backwards must not clear totals.
+        if now > date {
+            if !calendar.isDate(date, equalTo: now, toGranularity: .month) {
+                month = Traffic()
+                metered = Traffic()
+            }
+            if !calendar.isDate(date, inSameDayAs: now) { today = Traffic() }
         }
-        if !calendar.isDate(date, inSameDayAs: now) { today = Traffic() }
         date = now
         today.add(change)
         month.add(change)
@@ -68,6 +71,17 @@ struct Networks: Codable {
     private(set) var active = "Default"
     private var totals: [String: Usage]
     private var backups: [String: Usage]?
+
+    static func load(from defaults: UserDefaults) -> Networks {
+        let decoder = JSONDecoder()
+        if let data = defaults.data(forKey: "networks") {
+            if let networks = try? decoder.decode(Networks.self, from: data) { return networks }
+            // The next save replaces "networks", so keep the unreadable original.
+            defaults.set(data, forKey: "networks.corrupt")
+        }
+        let previous = defaults.data(forKey: "usage").flatMap { try? decoder.decode(Usage.self, from: $0) }
+        return Networks(previous: previous ?? Usage())
+    }
 
     var canUndo: Bool {
         guard let backup = backups?[active] else { return false }

@@ -18,18 +18,30 @@ func bytes(_ count: UInt64) -> String {
     private let path = NWPathMonitor()
     private var previous = Traffic.counters()
 
+    private var unsaved = false
+    private var lastSave = Date()
+
     init() {
-        let defaults = UserDefaults.standard
-        let decoder = JSONDecoder()
-        networks = defaults.data(forKey: "networks")
-            .flatMap { try? decoder.decode(Networks.self, from: $0) }
-            ?? Networks(previous: defaults.data(forKey: "usage")
-                .flatMap { try? decoder.decode(Usage.self, from: $0) } ?? Usage())
+        networks = Networks.load(from: .standard)
         path.start(queue: .main)
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sample() }
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.sample()
+                self?.save()
+            }
         }
         sample()
+    }
+
+    private func tick() {
+        sample()
+        // abs() keeps saves going if the clock moves backwards.
+        if unsaved, abs(lastSave.timeIntervalSinceNow) >= 30 { save() }
     }
 
     func split() {
@@ -64,22 +76,28 @@ func bytes(_ count: UInt64) -> String {
 
     private func sample() {
         let current = Traffic.counters()
-        let network = path.currentPath
-        countersUnavailable = current == nil
-        if connection != "Network" { networks.labelDefault(connection) }
+        if countersUnavailable != (current == nil) { countersUnavailable = current == nil }
+        if networks.active == "Default", networks.names.count == 1, connection != "Network" {
+            networks.labelDefault(connection)
+            unsaved = true
+        }
         var change = Traffic()
         for (name, value) in current ?? [:] {
             if let old = previous?[name] { change.add(value.delta(from: old)) }
         }
         previous = current
-        networks.usage.record(change, expensive: network.isExpensive, now: Date())
-        save()
+        let now = Date()
+        // Idle samples only matter when the day rolls over.
+        guard change.total > 0 || !Calendar.current.isDate(usage.date, inSameDayAs: now) else { return }
+        networks.usage.record(change, expensive: path.currentPath.isExpensive, now: now)
+        unsaved = true
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(networks) {
-            UserDefaults.standard.set(data, forKey: "networks")
-        }
+        guard let data = try? JSONEncoder().encode(networks) else { return }
+        UserDefaults.standard.set(data, forKey: "networks")
+        unsaved = false
+        lastSave = Date()
     }
 }
 
