@@ -1,0 +1,80 @@
+name: Release ByteBar
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tagpr:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.tagpr.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: tagpr
+        uses: Songmu/tagpr@047aec4b6c0ce166f52958b5a97f5a3d927fd65b # v1.22.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  publish:
+    needs: tagpr
+    if: needs.tagpr.outputs.tag != ''
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      TAG: ${{ needs.tagpr.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Test and package universal app
+        run: bash .github/package.sh "${TAG#v}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: alexraskin/homebrew-tap
+          token: ${{ secrets.TAP_GITHUB_TOKEN }}
+          path: tap
+      - name: Publish release and checksum the published archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release download "$TAG" --pattern ByteBar.zip --clobber
+          else
+            gh release create "$TAG" ByteBar.zip --verify-tag --generate-notes
+          fi
+          echo "SHA256=$(shasum -a 256 ByteBar.zip | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+      - name: Update Homebrew cask
+        working-directory: tap
+        run: |
+          cat > Casks/bytebar.rb <<EOF
+          cask "bytebar" do
+            version "${TAG#v}"
+            sha256 "$SHA256"
+
+            url "https://github.com/$GITHUB_REPOSITORY/releases/download/v#{version}/ByteBar.zip"
+            name "ByteBar"
+            desc "Menu bar network usage monitor"
+            homepage "https://github.com/$GITHUB_REPOSITORY"
+
+            depends_on macos: ">= :sonoma"
+
+            app "ByteBar.app"
+          end
+          EOF
+          ruby -c Casks/bytebar.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/bytebar.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "Update ByteBar to $TAG"
+            git push
+          fi
