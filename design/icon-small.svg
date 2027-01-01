@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d2f66"/><stop offset=".45" stop-color="#05103f"/><stop offset="1" stop-color="#030a35"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc0ff"/><stop offset=".5" stop-color="#2459b8"/><stop offset="1" stop-color="#3f86ea"/></linearGradient>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="232" x2="0" y2="792"><stop offset="0" stop-color="#1df5c0"/><stop offset="1" stop-color="#06d3ae"/></linearGradient>
+<linearGradient id="o" gradientUnits="userSpaceOnUse" x1="0" y1="792" x2="0" y2="232"><stop offset="0" stop-color="#ffb020"/><stop offset="1" stop-color="#ff7a00"/></linearGradient></defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+
+<g><path d="M256.00 236.00A24 24 0 0 1 280.00 212.00L400.00 212.00A24 24 0 0 1 424.00 236.00L424.00 542.00A18 18 0 0 0 442.00 560.00L495.19 560.00A28 28 0 0 1 517.39 605.06L362.21 807.09A28 28 0 0 1 317.79 807.09L162.61 605.06A28 28 0 0 1 184.81 560.00L238.00 560.00A18 18 0 0 0 256.00 542.00Z" fill="url(#g)"/></g>
+<g transform="rotate(180 512 512)"><path d="M256.00 236.00A24 24 0 0 1 280.00 212.00L400.00 212.00A24 24 0 0 1 424.00 236.00L424.00 542.00A18 18 0 0 0 442.00 560.00L495.19 560.00A28 28 0 0 1 517.39 605.06L362.21 807.09A28 28 0 0 1 317.79 807.09L162.61 605.06A28 28 0 0 1 184.81 560.00L238.00 560.00A18 18 0 0 0 256.00 542.00Z" fill="url(#o)"/></g>
+</svg>
