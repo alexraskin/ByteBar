@@ -8,11 +8,15 @@ struct ContentView: View {
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
     @State private var confirming = false
+    @State private var confirmingMerge = false
+    @State private var mergeTarget: String?
+
+    private var hasSplits: Bool { monitor.networks.names.count > 1 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                if monitor.networks.names.count > 1 {
+                if hasSplits {
                     Picker("Network", selection: Binding(
                         get: { monitor.networks.active },
                         set: monitor.select
@@ -21,14 +25,14 @@ struct ContentView: View {
                     }
                     .labelsHidden()
                     if monitor.networks.names.count == 2 {
-                        Button("Remove Split") { monitor.removeSplit() }
+                        Button("Remove Split…") { confirmMerge(into: nil) }
                     } else {
                         Menu("Remove Split") {
                             ForEach(monitor.networks.names.filter { $0 != monitor.networks.active }, id: \.self) { name in
-                                Button("Merge into \(name)") { monitor.removeSplit(into: name) }
+                                Button("Merge into \(name)…") { confirmMerge(into: name) }
                             }
                             Divider()
-                            Button("Combine All Networks") { monitor.removeSplit() }
+                            Button("Combine All Networks…") { confirmMerge(into: nil) }
                         }
                         .fixedSize()
                     }
@@ -37,6 +41,13 @@ struct ContentView: View {
                     Spacer()
                 }
                 Button("Split", action: monitor.split)
+            }
+            .alert(mergeTarget.map { "Merge \(monitor.networks.active) into \($0)?" } ?? "Combine all networks?",
+                   isPresented: $confirmingMerge) {
+                Button("Cancel", role: .cancel) {}
+                Button("Merge", role: .destructive) { monitor.removeSplit(into: mergeTarget) }
+            } message: {
+                Text("Usage is kept, but the separate totals can’t be restored.")
             }
             Text("This month").foregroundStyle(.secondary)
             Text(bytes(monitor.usage.month.total)).font(.largeTitle.bold())
@@ -84,7 +95,7 @@ struct ContentView: View {
             HStack {
                 Button("Reset totals…") { confirming = true }
                     .disabled(monitor.usage.month.total == 0)
-                    .alert("Clear totals for \(monitor.networks.active)?", isPresented: $confirming) {
+                    .alert("Clear totals for \(hasSplits ? monitor.networks.active : "all networks")?", isPresented: $confirming) {
                         Button("Cancel", role: .cancel) {}
                         Button("Reset", role: .destructive, action: monitor.reset)
                     }
@@ -129,6 +140,11 @@ struct ContentView: View {
             Text(bytes(traffic.down))
             Text(bytes(traffic.up))
         }
+    }
+
+    private func confirmMerge(into target: String?) {
+        mergeTarget = target
+        confirmingMerge = true
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

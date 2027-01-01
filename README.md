@@ -20,7 +20,7 @@ selected counter, even if several interfaces are active.
 
 Select a counter and click **Remove Split**. With two counters this returns to
 **All networks**. With more, choose which counter receives the selected usage
-or choose **Combine All Networks**. Merging preserves usage and combines reset
+or choose **Combine All Networks**. ByteBar asks before merging. Merging preserves usage and combines reset
 backups, but removes the separate breakdown for the merged counters.
 
 **Reset totals** clears only the selected counter. **Undo Reset** restores its
@@ -32,7 +32,9 @@ today’s total.
 
 ByteBar samples this Mac's en interfaces (typically Wi-Fi and Ethernet) each
 second while running. Local transfers count. Totals use local calendar days
-and months and persist in UserDefaults. ByteBar does not inspect packet contents or read Wi-Fi names.
+and months and persist in UserDefaults. ByteBar saves about every 30 seconds while
+traffic flows, after each action and on quit, so a crash can lose up to 30 seconds.
+If saved totals cannot be read, it keeps a copy under `networks.corrupt` and starts fresh. ByteBar does not inspect packet contents or read Wi-Fi names.
 
 Counter resets or wraps can drop a sample. Use your carrier’s records for billing.
 
@@ -49,9 +51,15 @@ swiftc bytebar/Traffic.swift Tests/main.swift -o /tmp/bytebar-check
 
 After the first release, install with `brew install --cask alexraskin/tap/bytebar`.
 Release builds are ad-hoc signed and have no Apple notarization. Gatekeeper
-may block first launch. The cask leaves macOS quarantine protection intact.
+may block first launch. If it does, try to open ByteBar once, then go to
+System Settings → Privacy & Security and click **Open Anyway**. The cask leaves
+macOS quarantine protection intact.
+
+`brew uninstall --zap --cask bytebar` also deletes saved usage history.
 
 ## Publishing
+
+Pull requests run the tests and build the release package.
 
 Use a public GitHub repository with `main` as its default branch. Under
 Settings → Actions → General, allow GitHub Actions to create pull requests.

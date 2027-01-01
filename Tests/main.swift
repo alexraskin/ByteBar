@@ -91,3 +91,27 @@ assert(single.usage.month.total == 72 && single.usage.metered == change)
 single.select("Home", now: start)
 assert(single.usage.month == old)
 print("Individual removal checks passed.")
+
+var clock = Usage(date: start, today: old, month: old, metered: old)
+let earlier = calendar.date(byAdding: .day, value: -1, to: start)!
+clock.record(change, expensive: false, now: earlier)
+assert(clock.today.total == 72 && clock.month.total == 72 && clock.metered == old)
+assert(clock.date == earlier)
+clock.record(change, expensive: false, now: start)
+assert(clock.today == change && clock.month == change && clock.metered.total == 0)
+print("Clock checks passed.")
+
+let suite = "bytebar-check-\(UUID().uuidString)"
+let defaults = UserDefaults(suiteName: suite)!
+defer { defaults.removePersistentDomain(forName: suite) }
+assert(Networks.load(from: defaults).usage.month.total == 0)
+defaults.set(try JSONEncoder().encode(Usage(date: start, month: old)), forKey: "usage")
+assert(Networks.load(from: defaults).usage.month == old)
+defaults.set(try JSONEncoder().encode(single), forKey: "networks")
+assert(Networks.load(from: defaults).names == ["Home", "Work"])
+assert(defaults.data(forKey: "networks.corrupt") == nil)
+let unreadable = Data("not json".utf8)
+defaults.set(unreadable, forKey: "networks")
+assert(Networks.load(from: defaults).usage.month == old)
+assert(defaults.data(forKey: "networks.corrupt") == unreadable)
+print("Storage checks passed.")
