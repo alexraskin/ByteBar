@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.0.6](https://github.com/alexraskin/ByteBar/compare/v0.0.5...v0.0.6) - 2027-01-01
+
+- Add description, links and copyright to the About panel by @alexraskin in https://github.com/alexraskin/ByteBar/pull/10
+
 ## [v0.0.5](https://github.com/alexraskin/ByteBar/compare/v0.0.4...v0.0.5) - 2027-01-01
 
 - Break down usage by connection and add a Settings menu by @alexraskin in https://github.com/alexraskin/ByteBar/pull/8
