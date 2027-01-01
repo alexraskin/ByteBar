@@ -1,0 +1,30 @@
+# Xcode per-user settings and breakpoints
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+*.xccheckout
+*.xcscmblueprint
+
+# Local builds and release artifacts
+DerivedData/
+build/
+.build/
+*.xcarchive
+*.xcresult
+*.dSYM
+*.dSYM.zip
+/ByteBar.zip
+
+# Local configuration and signing material
+.env
+.env.*
+!.env.example
+*.local.xcconfig
+Secrets.xcconfig
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+
+# macOS
+.DS_Store
