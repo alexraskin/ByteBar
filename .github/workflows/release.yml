@@ -69,7 +69,8 @@ jobs:
 
             app "ByteBar.app"
 
-            uninstall quit: "com.alexraskin.bytebar"
+            uninstall quit:       "com.alexraskin.bytebar",
+                      on_upgrade: :quit
 
             zap trash: "~/Library/Containers/com.alexraskin.bytebar"
           end
