@@ -99,7 +99,11 @@ struct ContentView: View {
             Button("About ByteBar") {
                 showingSettings = false
                 NSApp.activate()
-                NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "ByteBar"])
+                NSApp.orderFrontStandardAboutPanel(options: [
+                    .applicationName: "ByteBar",
+                    .credits: aboutCredits,
+                    NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "© 2027 Alex Raskin",
+                ])
             }
             Button("Quit ByteBar", action: quit)
                 .keyboardShortcut("q")
@@ -108,6 +112,31 @@ struct ContentView: View {
         .padding(6)
         .frame(width: 220)
         .onAppear { loginStatus = SMAppService.mainApp.status }
+    }
+
+    private var aboutCredits: NSAttributedString {
+        let repo = "https://github.com/alexraskin/ByteBar"
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.paragraphSpacing = 6
+        let base: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: style,
+        ]
+        let credits = NSMutableAttributedString(
+            string: "See how much data your Mac has used this month, right in the menu bar.\n", attributes: base)
+        let links = [
+            ("GitHub", repo),
+            ("Changelog", "\(repo)/blob/main/CHANGELOG.md"),
+            ("MIT License", "\(repo)/blob/main/LICENSE"),
+        ]
+        for (index, (title, url)) in links.enumerated() {
+            if index > 0 { credits.append(NSAttributedString(string: "  ·  ", attributes: base)) }
+            credits.append(NSAttributedString(
+                string: title, attributes: base.merging([.link: url]) { $1 }))
+        }
+        return credits
     }
 
     private func row(_ title: String, _ traffic: Traffic) -> some View {
