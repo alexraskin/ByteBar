@@ -6,23 +6,19 @@ func bytes(_ count: UInt64) -> String {
 }
 
 @Observable final class Monitor {
-    private(set) var networks: Networks
-    var usage: Usage { networks.usage }
+    private(set) var totals: Totals
+    var usage: Usage { totals.usage }
     var countersUnavailable = false
-    private var connection: String {
-        let path = self.path.currentPath
-        if path.usesInterfaceType(.wiredEthernet) { return "Ethernet" }
-        if path.usesInterfaceType(.wifi) { return "Wi-Fi" }
-        return "Network"
-    }
     private let path = NWPathMonitor()
     private var previous = Traffic.counters()
+    private var knownNames = Set<String>()
+    private var interfaces = [String: Source]()
 
     private var unsaved = false
     private var lastSave = Date()
 
     init() {
-        networks = Networks.load(from: .standard)
+        totals = Totals.load(from: .standard)
         path.start(queue: .main)
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -44,58 +40,44 @@ func bytes(_ count: UInt64) -> String {
         if unsaved, abs(lastSave.timeIntervalSinceNow) >= 30 { save() }
     }
 
-    func split() {
-        sample()
-        networks.split(on: connection, now: Date())
-        save()
-    }
-
-    func removeSplit(into target: String? = nil) {
-        sample()
-        networks.removeSplit(into: target, now: Date())
-        save()
-    }
-
-    func select(_ name: String) {
-        sample()
-        networks.select(name, now: Date())
-        save()
-    }
-
     func reset() {
         sample()
-        networks.reset()
+        totals.reset()
         save()
     }
 
     func undoReset() {
         sample()
-        networks.undoReset()
+        totals.undoReset()
         save()
     }
 
     private func sample() {
         let current = Traffic.counters()
         if countersUnavailable != (current == nil) { countersUnavailable = current == nil }
-        if networks.active == "Default", networks.names.count == 1, connection != "Network" {
-            networks.labelDefault(connection)
-            unsaved = true
+        if let current, Set(current.keys) != knownNames {
+            knownNames = Set(current.keys)
+            interfaces = Source.interfaces()
         }
-        var change = Traffic()
+        let expensive = path.currentPath.isExpensive
+        var changes = [Source: Traffic]()
         for (name, value) in current ?? [:] {
-            if let old = previous?[name] { change.add(value.delta(from: old)) }
+            guard let old = previous?[name] else { continue }
+            let source = expensive ? .hotspot : interfaces[name] ?? .ethernet
+            changes[source, default: Traffic()].add(value.delta(from: old))
         }
         previous = current
         let now = Date()
         // Idle samples only matter when the day rolls over.
-        guard change.total > 0 || !Calendar.current.isDate(usage.date, inSameDayAs: now) else { return }
-        networks.usage.record(change, expensive: path.currentPath.isExpensive, now: now)
+        guard changes.values.contains(where: { $0.total > 0 })
+                || !Calendar.current.isDate(usage.date, inSameDayAs: now) else { return }
+        totals.usage.record(changes, now: now)
         unsaved = true
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(networks) else { return }
-        UserDefaults.standard.set(data, forKey: "networks")
+        guard let data = try? JSONEncoder().encode(totals) else { return }
+        UserDefaults.standard.set(data, forKey: "totals")
         unsaved = false
         lastSave = Date()
     }

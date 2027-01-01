@@ -3,52 +3,13 @@ import SwiftUI
 
 struct ContentView: View {
     let monitor: Monitor
-    @State private var showingPreferences = false
-    @State private var hoveringPreferences = false
+    @State private var showingSettings = false
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
     @State private var confirming = false
-    @State private var confirmingMerge = false
-    @State private var mergeTarget: String?
-
-    private var hasSplits: Bool { monitor.networks.names.count > 1 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                if hasSplits {
-                    Picker("Network", selection: Binding(
-                        get: { monitor.networks.active },
-                        set: monitor.select
-                    )) {
-                        ForEach(monitor.networks.names, id: \.self) { Text(verbatim: $0) }
-                    }
-                    .labelsHidden()
-                    if monitor.networks.names.count == 2 {
-                        Button("Remove Split…") { confirmMerge(into: nil) }
-                    } else {
-                        Menu("Remove Split") {
-                            ForEach(monitor.networks.names.filter { $0 != monitor.networks.active }, id: \.self) { name in
-                                Button("Merge into \(name)…") { confirmMerge(into: name) }
-                            }
-                            Divider()
-                            Button("Combine All Networks…") { confirmMerge(into: nil) }
-                        }
-                        .fixedSize()
-                    }
-                } else {
-                    Text("All networks")
-                    Spacer()
-                }
-                Button("Split", action: monitor.split)
-            }
-            .alert(mergeTarget.map { "Merge \(monitor.networks.active) into \($0)?" } ?? "Combine all networks?",
-                   isPresented: $confirmingMerge) {
-                Button("Cancel", role: .cancel) {}
-                Button("Merge", role: .destructive) { monitor.removeSplit(into: mergeTarget) }
-            } message: {
-                Text("Usage is kept, but the separate totals can’t be restored.")
-            }
             Text("This month").foregroundStyle(.secondary)
             Text(bytes(monitor.usage.month.total)).font(.largeTitle.bold())
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
@@ -56,81 +17,96 @@ struct ContentView: View {
                     Text("")
                     Label("Download", systemImage: "arrow.down").foregroundStyle(.teal)
                     Label("Upload", systemImage: "arrow.up").foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }.font(.callout.bold())
                 row("Today", monitor.usage.today)
                 row("Month", monitor.usage.month)
-                row("Metered", monitor.usage.metered)
+                let sources = Source.allCases.filter { monitor.usage.sources[$0] != nil }
+                if !sources.isEmpty {
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    ForEach(sources, id: \.self) { source in
+                        row(source.rawValue, monitor.usage.sources[source] ?? Traffic())
+                    }
+                }
             }
             Divider()
             if monitor.countersUnavailable {
                 Label("Counters unavailable", systemImage: "exclamationmark.triangle")
             }
-            let highlighted = hoveringPreferences || showingPreferences
             Button {
-                showingPreferences.toggle()
+                showingSettings.toggle()
             } label: {
                 HStack {
-                    Label("Preferences", systemImage: "gearshape")
+                    Label("Settings", systemImage: "gearshape")
                     Spacer()
                     Image(systemName: "chevron.right")
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .foregroundStyle(highlighted ? Color(nsColor: .selectedMenuItemTextColor) : .primary)
-                .background(highlighted ? Color(nsColor: .selectedContentBackgroundColor) : .clear,
-                            in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .onHover { hoveringPreferences = $0 }
+            .buttonStyle(MenuRowStyle(selected: showingSettings))
             .padding(.horizontal, -8)
-            .popover(isPresented: $showingPreferences, arrowEdge: .trailing) {
-                preferences
+            .popover(isPresented: $showingSettings, arrowEdge: .trailing) {
+                settings
             }
-            if monitor.networks.canUndo {
-                Button(action: monitor.undoReset) {
-                    Label("Undo Reset", systemImage: "arrow.uturn.backward")
-                }
-            }
-            HStack {
-                Button("Reset totals…") { confirming = true }
-                    .disabled(monitor.usage.month.total == 0)
-                    .alert("Clear totals for \(hasSplits ? monitor.networks.active : "all networks")?", isPresented: $confirming) {
-                        Button("Cancel", role: .cancel) {}
-                        Button("Reset", role: .destructive, action: monitor.reset)
-                    }
-                Spacer()
-                Button("Quit ByteBar") { NSApplication.shared.terminate(nil) }
-                    .keyboardShortcut("q")
+            .alert("Clear all totals?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Reset", role: .destructive, action: monitor.reset)
             }
         }
         .monospacedDigit()
         .padding(18)
         .frame(width: 350)
+        .background {
+            // Keeps Command-Q working while Settings is closed.
+            Button("Quit ByteBar", action: quit)
+                .keyboardShortcut("q")
+                .hidden()
+        }
+        // Keyboard navigation would otherwise highlight the first control on opening.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            let window = note.object as? NSWindow
+            DispatchQueue.main.async { window?.makeFirstResponder(nil) }
+        }
     }
 
-    private var preferences: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle("Launch at Login", isOn: Binding(
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle(isOn: Binding(
                 get: { loginStatus == .enabled || loginStatus == .requiresApproval },
                 set: setLaunchAtLogin
-            ))
+            )) {
+                Text("Launch at Login").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
             if loginStatus == .requiresApproval {
                 Button("Approve in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
             }
             if let loginError {
                 Text(loginError).font(.caption).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
             }
-            Divider()
+            Button("Reset totals…") {
+                showingSettings = false
+                confirming = true
+            }
+            .disabled(monitor.usage.month.total == 0)
+            if monitor.totals.canUndo {
+                Button("Undo Reset", action: monitor.undoReset)
+            }
             Button("About ByteBar") {
-                showingPreferences = false
+                showingSettings = false
                 NSApp.activate()
                 NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "ByteBar"])
             }
+            Button("Quit ByteBar", action: quit)
+                .keyboardShortcut("q")
         }
-        .padding(14)
-        .frame(width: 230)
+        .buttonStyle(MenuRowStyle())
+        .padding(6)
+        .frame(width: 220)
         .onAppear { loginStatus = SMAppService.mainApp.status }
     }
 
@@ -142,9 +118,8 @@ struct ContentView: View {
         }
     }
 
-    private func confirmMerge(into target: String?) {
-        mergeTarget = target
-        confirmingMerge = true
+    private func quit() {
+        NSApplication.shared.terminate(nil)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
@@ -160,5 +135,35 @@ struct ContentView: View {
             loginError = error.localizedDescription
         }
         loginStatus = service.status
+    }
+}
+
+/// A full-width, left-aligned row that highlights on hover, like a menu item.
+private struct MenuRowStyle: ButtonStyle {
+    var selected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration, selected: selected)
+    }
+
+    private struct Row: View {
+        let configuration: Configuration
+        let selected: Bool
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+
+        var body: some View {
+            let highlighted = isEnabled && (hovering || selected)
+            configuration.label
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .foregroundStyle(highlighted ? Color(nsColor: .selectedMenuItemTextColor)
+                                 : isEnabled ? .primary : .secondary)
+                .background(highlighted ? Color(nsColor: .selectedContentBackgroundColor) : .clear,
+                            in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
     }
 }

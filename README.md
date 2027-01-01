@@ -6,8 +6,7 @@ ByteBar is a small, native macOS app that counts Wi-Fi and Ethernet traffic.
 It's handy for keeping an eye on a hotspot or a capped connection.
 
 - Download and upload totals for today and this month
-- A separate total for metered connections, such as a phone hotspot
-- Separate counters for different networks, such as home and work
+- A monthly breakdown by Wi-Fi, Ethernet and hotspot
 - Optional launch at login
 - No account, no analytics and no third-party dependencies
 
@@ -58,23 +57,22 @@ Privacy & Security** and click **Open Anyway**.
 ## Use
 
 Look for ⇅ and your monthly total in the menu bar, and click it for the details.
-To start ByteBar automatically, turn on **Launch at Login** in **Preferences**.
+To start ByteBar automatically, turn on **Launch at Login** in **Settings**.
 
-### Track networks separately
+### Breakdown by connection
 
-ByteBar starts with one counter for everything. To track a network on its own:
+ByteBar sorts this month's traffic by how you're connected. Each type appears once it
+has some usage:
 
-1. Connect to the network, then click **Split** to start a new counter.
-2. When you change networks, pick the matching counter from the menu.
-
-Switching is manual: all traffic goes to the selected counter until you pick another.
-**Remove Split** merges counters. Your usage is kept, but the separate totals can't
-be restored.
+- **Wi-Fi** and **Ethernet** follow the network adapter in use.
+- **Hotspot** is anything macOS treats as metered, such as a phone hotspot.
+- **Earlier** is usage recorded before ByteBar sorted traffic this way. It goes away
+  when the month ends.
 
 ### Reset
 
-**Reset totals** clears the selected counter. **Undo Reset** brings back its most
-recent reset until the end of the month.
+In **Settings**, **Reset totals** clears everything. **Undo Reset** brings back the
+most recent reset until the end of the month.
 
 ## Privacy
 
