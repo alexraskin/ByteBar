@@ -32,8 +32,10 @@ deployment target and sandbox settings in sync with Xcode.
   second. A counter reset can drop a sample.
 - Totals are stored in UserDefaults. They are saved about every 30 seconds while
   traffic flows, after each action and on quit.
-- If saved totals can't be read, ByteBar keeps a copy under `networks.corrupt` and
+- If saved totals can't be read, ByteBar keeps a copy under `totals.corrupt` and
   starts fresh.
+- Versions up to 0.0.4 saved manual splits under `networks`. ByteBar combines them the
+  first time it runs and leaves the original in place.
 
 ## Release
 

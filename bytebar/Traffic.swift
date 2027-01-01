@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import SystemConfiguration
 
 struct Traffic: Codable, Equatable {
     var down: UInt64 = 0
@@ -44,128 +45,133 @@ struct Traffic: Codable, Equatable {
     }
 }
 
-struct Usage: Codable {
-    var date = Date()
-    var today = Traffic()
-    var month = Traffic()
-    var metered = Traffic()
+enum Source: String, Codable, CaseIterable {
+    case wifi = "Wi-Fi"
+    case ethernet = "Ethernet"
+    case hotspot = "Hotspot"
+    /// Usage from before ByteBar sorted traffic by connection.
+    case earlier = "Earlier"
 
-    mutating func record(_ change: Traffic, expensive: Bool, now: Date) {
-        let calendar = Calendar.current
-        // A clock corrected backwards must not clear totals.
-        if now > date {
-            if !calendar.isDate(date, equalTo: now, toGranularity: .month) {
-                month = Traffic()
-                metered = Traffic()
-            }
-            if !calendar.isDate(date, inSameDayAs: now) { today = Traffic() }
+    /// Maps interface names such as "en0" to their connection type.
+    static func interfaces() -> [String: Source] {
+        var result = [String: Source]()
+        for interface in SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] ?? [] {
+            guard let name = SCNetworkInterfaceGetBSDName(interface) as String? else { continue }
+            let isWiFi = SCNetworkInterfaceGetInterfaceType(interface) == kSCNetworkInterfaceTypeIEEE80211
+            result[name] = isWiFi ? .wifi : .ethernet
         }
-        date = now
-        today.add(change)
-        month.add(change)
-        if expensive { metered.add(change) }
+        return result
     }
 }
 
-struct Networks: Codable {
-    private(set) var active = "Default"
-    private var totals: [String: Usage]
-    private var backups: [String: Usage]?
+struct Usage: Codable {
+    var date = Date()
+    var today = Traffic()
+    private(set) var sources: [Source: Traffic] = [:]
 
-    static func load(from defaults: UserDefaults) -> Networks {
-        let decoder = JSONDecoder()
-        if let data = defaults.data(forKey: "networks") {
-            if let networks = try? decoder.decode(Networks.self, from: data) { return networks }
-            // The next save replaces "networks", so keep the unreadable original.
-            defaults.set(data, forKey: "networks.corrupt")
+    var month: Traffic {
+        sources.values.reduce(into: Traffic()) { $0.add($1) }
+    }
+
+    mutating func record(_ changes: [Source: Traffic], now: Date) {
+        let calendar = Calendar.current
+        // A clock corrected backwards must not clear totals.
+        if now > date {
+            if !calendar.isDate(date, equalTo: now, toGranularity: .month) { sources = [:] }
+            if !calendar.isDate(date, inSameDayAs: now) { today = Traffic() }
         }
-        let previous = defaults.data(forKey: "usage").flatMap { try? decoder.decode(Usage.self, from: $0) }
-        return Networks(previous: previous ?? Usage())
+        date = now
+        for (source, change) in changes where change.total > 0 {
+            today.add(change)
+            sources[source, default: Traffic()].add(change)
+        }
+    }
+
+    /// Adds another counter's usage from the same month.
+    mutating func merge(_ other: Usage) {
+        if Calendar.current.isDate(other.date, inSameDayAs: date) { today.add(other.today) }
+        for (source, traffic) in other.sources {
+            sources[source, default: Traffic()].add(traffic)
+        }
+    }
+}
+
+struct Totals: Codable {
+    var usage = Usage()
+    private var backup: Usage?
+
+    init(usage: Usage = Usage(), backup: Usage? = nil) {
+        self.usage = usage
+        self.backup = backup
+    }
+
+    static func load(from defaults: UserDefaults, now: Date = Date()) -> Totals {
+        if let data = defaults.data(forKey: "totals") {
+            if let totals = try? JSONDecoder().decode(Totals.self, from: data) { return totals }
+            // The next save replaces "totals", so keep the unreadable original.
+            defaults.set(data, forKey: "totals.corrupt")
+            return Totals()
+        }
+        return LegacyNetworks.load(from: defaults)?.totals(now: now) ?? Totals()
     }
 
     var canUndo: Bool {
-        guard let backup = backups?[active] else { return false }
+        guard let backup else { return false }
         return Calendar.current.isDate(backup.date, equalTo: usage.date, toGranularity: .month)
     }
 
     mutating func reset() {
         guard usage.month.total > 0 else { return }
-        if backups == nil { backups = [:] }
-        backups?[active] = totals[active]
+        backup = usage
         usage = Usage(date: usage.date)
     }
 
     mutating func undoReset() {
-        guard canUndo, let backup = backups?.removeValue(forKey: active) else { return }
-        if Calendar.current.isDate(backup.date, inSameDayAs: usage.date) {
-            usage.today.add(backup.today)
+        guard canUndo, let backup else { return }
+        usage.merge(backup)
+        self.backup = nil
+    }
+}
+
+/// Counters saved by version 0.0.4 and earlier, which split networks by hand.
+struct LegacyNetworks: Codable {
+    struct Counter: Codable {
+        var date: Date
+        var today = Traffic()
+        var month = Traffic()
+        var metered = Traffic()
+
+        var usage: Usage {
+            var usage = Usage(date: date)
+            usage.record([.hotspot: metered, .earlier: month.delta(from: metered)], now: date)
+            usage.today = today
+            return usage
         }
-        usage.month.add(backup.month)
-        usage.metered.add(backup.metered)
     }
 
-    mutating func removeSplit(into target: String? = nil, now: Date) {
-        guard totals.count > 1 else { return }
-        func combined(_ counters: [String: Usage]) -> Usage {
+    var totals: [String: Counter]
+    var backups: [String: Counter]?
+
+    static func load(from defaults: UserDefaults) -> LegacyNetworks? {
+        let decoder = JSONDecoder()
+        if let data = defaults.data(forKey: "networks"),
+           let networks = try? decoder.decode(LegacyNetworks.self, from: data) { return networks }
+        guard let data = defaults.data(forKey: "usage"),
+              let counter = try? decoder.decode(Counter.self, from: data) else { return nil }
+        return LegacyNetworks(totals: ["Default": counter])
+    }
+
+    func totals(now: Date) -> Totals {
+        func combined(_ counters: [String: Counter]) -> Usage {
             var result = Usage(date: now)
-            for var counter in counters.values {
-                counter.record(Traffic(), expensive: false, now: now)
-                result.today.add(counter.today)
-                result.month.add(counter.month)
-                result.metered.add(counter.metered)
+            for counter in counters.values {
+                var usage = counter.usage
+                usage.record([:], now: now)
+                result.merge(usage)
             }
             return result
         }
-
-        if let target, totals.count > 2 {
-            guard target != active, totals[target] != nil else { return }
-            let source = active
-            totals[target] = combined(totals.filter { $0.key == source || $0.key == target })
-            totals[source] = nil
-            let backup = combined(backups?.filter { $0.key == source || $0.key == target } ?? [:])
-            backups?[source] = nil
-            backups?[target] = backup.month.total > 0 ? backup : nil
-            active = target
-        } else {
-            active = "All"
-            totals = [active: combined(totals)]
-            let backup = combined(backups ?? [:])
-            backups = backup.month.total > 0 ? [active: backup] : nil
-        }
-    }
-
-    mutating func labelDefault(_ name: String) {
-        guard active == "Default", totals.count == 1 else { return }
-        totals[name] = totals.removeValue(forKey: active)
-        let backup = backups?.removeValue(forKey: active)
-        backups?[name] = backup
-        active = name
-    }
-
-    init(previous: Usage, name: String = "Default") {
-        active = name
-        totals = [active: previous]
-    }
-
-    var names: [String] { totals.keys.sorted() }
-
-    var usage: Usage {
-        get { totals[active] ?? Usage() }
-        set { totals[active] = newValue }
-    }
-
-    mutating func split(on connection: String, now: Date) {
-        var name = connection
-        var number = 2
-        while totals[name] != nil {
-            name = "\(connection) \(number)"
-            number += 1
-        }
-        select(name, now: now)
-    }
-
-    mutating func select(_ name: String, now: Date) {
-        active = name
-        usage.record(Traffic(), expensive: false, now: now)
+        let backup = combined(backups ?? [:])
+        return Totals(usage: combined(totals), backup: backup.month.total > 0 ? backup : nil)
     }
 }
