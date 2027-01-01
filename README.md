@@ -15,11 +15,37 @@ It's handy for keeping an eye on a hotspot or a capped connection.
 
 Requires macOS 14 Sonoma or later, on Apple silicon or Intel.
 
+### Homebrew
+
 ```sh
 brew install --cask alexraskin/tap/bytebar
 ```
 
-Or download `ByteBar.zip` from the
+### nix-darwin
+
+With [Homebrew](https://brew.sh) installed and an up-to-date
+[nix-darwin](https://github.com/nix-darwin/nix-darwin), add ByteBar to your configuration
+and rebuild:
+
+```nix
+homebrew = {
+  enable = true;
+  casks = [
+    {
+      name = "alexraskin/tap/bytebar";
+      trusted = true;
+    }
+  ];
+};
+```
+
+`trusted` lets Homebrew load this cask from a third-party tap. Without it, the cask
+may be skipped. nix-darwin doesn't upgrade installed casks unless you set
+`homebrew.onActivation.upgrade = true`.
+
+### Manual download
+
+Download `ByteBar.zip` from the
 [latest release](https://github.com/alexraskin/ByteBar/releases/latest), unzip it
 and move ByteBar to your Applications folder.
 
@@ -71,7 +97,8 @@ Use your provider's figures for billing.
 brew uninstall --cask bytebar
 ```
 
-Add `--zap` to delete your saved usage as well. If you installed ByteBar by hand,
+Add `--zap` to delete your saved usage as well. If you use nix-darwin, remove ByteBar
+from your configuration first. If you installed ByteBar by hand,
 quit it and move it to the Trash.
 
 ## Contributing
