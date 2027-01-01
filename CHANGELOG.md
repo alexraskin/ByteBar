@@ -1,3 +1,7 @@
 # Changelog
 
+## [v0.0.2](https://github.com/alexraskin/ByteBar/compare/v0.0.1...v0.0.2) - 2027-01-01
+
+- Generate the ByteBar cask with the Sonoma symbol by @alexraskin in https://github.com/alexraskin/ByteBar/pull/2
+
 ## [v0.0.1](https://github.com/alexraskin/ByteBar/commits/v0.0.1) - 2027-01-01
