@@ -65,7 +65,7 @@ jobs:
             desc "Menu bar network usage monitor"
             homepage "https://github.com/$GITHUB_REPOSITORY"
 
-            depends_on macos: ">= :sonoma"
+            depends_on macos: :sonoma
 
             app "ByteBar.app"
           end
